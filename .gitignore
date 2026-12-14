@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+recibidos/
+pruebas/salida/
+pruebas/*.mp4
+.DS_Store
