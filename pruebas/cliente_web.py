@@ -44,6 +44,7 @@ def main() -> None:
     path = sys.argv[1]
     url = sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8765"
     vueltas = int(sys.argv[3]) if len(sys.argv) > 3 else 3
+    limit = int(sys.argv[4]) if len(sys.argv) > 4 else 0
 
     with open(path, "rb") as f:
         data = f.read()
@@ -58,8 +59,9 @@ def main() -> None:
     print("GET / OK")
 
     t0 = time.time()
+    subset = jpgs[:limit] if limit else jpgs
     for _ in range(vueltas):
-        for jpg in jpgs:
+        for jpg in subset:
             req = urllib.request.Request(
                 url + "/frame", data=jpg, method="POST",
                 headers={"Content-Type": "image/jpeg"},

@@ -30,15 +30,28 @@ from qrfile import Meta, decode_frame, reassemble, safe_name
 
 
 class Session:
-    """Acumula trozos decodificados y reensambla al completar."""
+    """Acumula trozos decodificados y reensambla al completar.
 
-    def __init__(self) -> None:
+    Identifica el archivo por (sha256, total). Si el total cambia (otra
+    densidad) o el sha cambia, reinicia: mezclar segmentaciones distintas
+    dejaría huecos imposibles de completar.
+    """
+
+    def __init__(self, ignore: set[bytes] | None = None) -> None:
         self.chunks: dict[int, bytes] = {}
         self.meta: Meta | None = None
         self.frames = 0
         self.dup = 0
         self.bad = 0
+        self.ignore = ignore or set()
+        self._other_key: tuple[bytes, int] | None = None
+        self._other_count = 0
+        self._last_got = -1
         self._last_report = 0.0
+        self.last_index = -1
+        self.last_at = 0.0
+        self.started_at: float | None = None
+        self.same_again = False
 
     @property
     def complete(self) -> bool:
@@ -51,28 +64,68 @@ class Session:
             if parsed is None:
                 self.bad += 1
                 continue
-            meta, index, payload = parsed
-            if self.meta is None:
-                self.meta = meta
-                print(f"\narchivo: {meta.name} · {meta.total_size} B · {meta.total} frames")
-            elif meta.sha256 != self.meta.sha256:
-                self.bad += 1
-                continue
-            if index in self.chunks:
-                self.dup += 1
-                continue
+            self._accept(*parsed)
+
+    def feed_payload(self, text: str) -> None:
+        """Texto base64 ya decodificado en el navegador (POST /payload)."""
+        self.frames += 1
+        parsed = decode_frame(text.encode("ascii", "ignore"))
+        if parsed is None:
+            self.bad += 1
+            return
+        self._accept(*parsed)
+
+    def _accept(self, meta: Meta, index: int, payload: bytes) -> None:
+        # Archivo ya entregado: se ignora hasta que el usuario pida repetirlo
+        # o llegue uno distinto.
+        if meta.sha256 in self.ignore:
+            self.same_again = True
+            self.last_at = time.time()
+            return
+
+        key = (meta.sha256, meta.total)
+        if self.meta is None:
+            self.meta = meta
+            self.started_at = time.time()
+            print(f"\narchivo: {meta.name} · {meta.total_size} B · {meta.total} frames")
+        elif key != (self.meta.sha256, self.meta.total):
+            if self._other_key == key:
+                self._other_count += 1
+            else:
+                self._other_key = key
+                self._other_count = 1
+            # Otro archivo u otra densidad insistiendo: se reinicia solo.
+            if self._other_count < 3:
+                return
+            print(f"\nreinicio: {meta.name} · {meta.total_size} B · "
+                  f"{meta.total} frames (otra segmentación o archivo)")
+            self.chunks.clear()
+            self.meta = meta
+            self.dup = 0
+            self._other_count = 0
+            # el frame que dispara el reinicio también se aprovecha
+        else:
+            self._other_count = 0
+
+        if index in self.chunks:
+            self.dup += 1
+        else:
             self.chunks[index] = payload
+        self.last_index = index
+        self.last_at = time.time()
 
     def report(self, force: bool = False) -> None:
         if self.meta is None:
             return
         now = time.time()
-        if not force and now - self._last_report < 0.5:
+        got = len(self.chunks)
+        if not force and got == self._last_got and now - self._last_report < 2.0:
             return
+        self._last_got = got
         self._last_report = now
-        pct = 100.0 * len(self.chunks) / max(self.meta.total, 1)
+        pct = 100.0 * got / max(self.meta.total, 1)
         sys.stdout.write(
-            f"\r{len(self.chunks)}/{self.meta.total} ({pct:5.1f}%) · frames={self.frames}"
+            f"\r{got}/{self.meta.total} ({pct:5.1f}%) · frames={self.frames}"
             f" · dup={self.dup} · bad={self.bad} "
         )
         sys.stdout.flush()
@@ -119,48 +172,80 @@ def run_video(source: str, session: Session) -> None:
         cap.release()
 
 
-def run_serve(port: int, session: Session) -> None:
-    from webcam import FrameSlot, lan_ip, make_server
+def run_serve(port: int, out_dir: str) -> None:
+    """Sirve la página webcam y decodifica frames indefinidamente.
 
-    slot = FrameSlot()
+    Al completar un archivo lo escribe y deja de aceptar ese mismo archivo
+    hasta que se pida "Recibir otro" (POST /reset) o llegue uno distinto.
+    """
+    from webcam import Slot, lan_ip, make_server
+
+    box: dict = {"done": [], "last": None}
+    box["s"] = Session()
+    slot = Slot()
+
+    def reset() -> None:
+        box["done"].clear()
+        box["last"] = None
+        box["s"] = Session()
+        slot.clear()
 
     def status() -> dict:
-        meta = session.meta
+        s = box["s"]
+        meta = s.meta
+        total = meta.total if meta else 0
+        missing = [i for i in range(total) if i not in s.chunks] if total else []
         return {
             "name": meta.name if meta else "",
             "size": meta.total_size if meta else 0,
-            "total": meta.total if meta else 0,
-            "got": len(session.chunks),
-            "frames": session.frames,
-            "complete": session.complete,
+            "total": total,
+            "got": len(s.chunks),
+            "got_list": sorted(s.chunks),
+            "missing": missing,
+            "frames": s.frames,
+            "complete": s.complete,
+            "last_index": s.last_index,
+            "last_at": s.last_at,
+            "same_again": s.same_again,
+            "done": box["last"],
         }
 
-    server = make_server(port, slot, status)
+    server = make_server(port, slot, status, reset)
     ip = lan_ip()
     print(f"webcam: abre en el Android  http://{ip}:{port}")
     print("si Chrome bloquea la cámara, activa una vez la flag para esta origin:")
     print(f"  chrome://flags/#unsafely-treat-insecure-origin-as-secure → http://{ip}:{port}")
-    print("Ctrl+C para terminar.\n")
+    print("se queda escuchando: al completar un archivo reinicia. Ctrl+C para terminar.\n")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     seq = 0
-    received = 0
     try:
-        while not session.complete:
-            seq, jpeg = slot.get(seq)
-            if not jpeg:
+        while True:
+            s = box["s"]
+            seq, item = slot.get(seq)
+            if not item:
                 continue
-            received += 1
-            if session.meta is None and received % 25 == 0:
-                print(f"frames recibidos: {received} · aún sin QR válido (¿encuadre, foco, distancia?)")
-            frame = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
-            if frame is None:
-                continue
-            session.feed(frame)
-            session.report()
+            kind, data = item
+            if kind == "payload":
+                s.feed_payload(data)
+            else:
+                if s.meta is None and s.frames and s.frames % 25 == 0:
+                    print(f"frames recibidos: {s.frames} · aún sin QR válido (¿encuadre, foco, distancia?)")
+                frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+                if frame is None:
+                    continue
+                s.feed(frame)
+            s.report()
+            if s.complete:
+                s.finish(out_dir)
+                name, size = s.meta.name, s.meta.total_size
+                elapsed = time.time() - (s.started_at or time.time())
+                box["done"].append(s.meta.sha256)
+                box["last"] = {"name": name, "size": size, "elapsed": round(elapsed, 1)}
+                time.sleep(0.5)
+                slot.clear()
+                box["s"] = Session(ignore=set(box["done"]))
+                print("\nlisto: ese archivo ya no se acepta hasta 'Recibir otro'.\n")
     finally:
-        # deja la página del teléfono mostrando el 100% un momento antes de cerrar
-        if session.complete:
-            time.sleep(2)
         server.shutdown()
 
 
@@ -172,15 +257,19 @@ def main() -> None:
     ap.add_argument("--out", default="recibidos", help="carpeta de salida")
     args = ap.parse_args()
 
+    if args.serve:
+        try:
+            run_serve(args.port, args.out)
+        except KeyboardInterrupt:
+            print("\ninterrumpido")
+        return
+    if not args.source:
+        ap.print_help()
+        raise SystemExit(1)
+
     session = Session()
     try:
-        if args.serve:
-            run_serve(args.port, session)
-        elif args.source:
-            run_video(args.source, session)
-        else:
-            ap.print_help()
-            raise SystemExit(1)
+        run_video(args.source, session)
     except KeyboardInterrupt:
         raise SystemExit("\ninterrumpido")
     session.finish(args.out)
