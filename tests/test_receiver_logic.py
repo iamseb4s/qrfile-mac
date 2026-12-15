@@ -3,7 +3,7 @@
 - cambio de densidad a mitad de envío: reinicia con la segmentación nueva
 - archivo ya entregado: se ignora hasta "Recibir otro"
 
-Uso: .venv/bin/python pruebas/test_receiver_logic.py
+Uso: .venv/bin/python tests/test_receiver_logic.py
 """
 from __future__ import annotations
 

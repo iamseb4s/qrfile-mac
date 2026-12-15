@@ -3,7 +3,7 @@
 Abre sender/sender.html, carga un archivo, pulsa empezar, captura el canvas y
 decodifica el QR con pyzbar, comparándolo con el frame esperado de qrfile.py.
 
-Uso: .venv/bin/python pruebas/test_sender_html.py
+Uso: .venv/bin/python tests/test_sender_html.py
 """
 from __future__ import annotations
 

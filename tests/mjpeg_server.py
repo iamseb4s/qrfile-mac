@@ -4,7 +4,7 @@ Genera los QRs de un archivo y los sirve como stream multipart en /video,
 igual que el teléfono. Sirve para probar el receiver en vivo sin hardware.
 
 Uso:
-  .venv/bin/python pruebas/mjpeg_server.py archivo [puerto]
+  .venv/bin/python tests/mjpeg_server.py archivo [puerto]
 """
 from __future__ import annotations
 

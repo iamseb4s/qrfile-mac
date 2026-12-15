@@ -1,6 +1,6 @@
 """Prueba de la página del receptor: UI, zoom, barra por frames, modal y reinicio.
 
-Uso: .venv/bin/python pruebas/test_receiver_page.py
+Uso: .venv/bin/python tests/test_receiver_page.py
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def wait_health(timeout: float = 15) -> None:
 
 
 def client(path: str, vueltas: int, limit: int = 0) -> None:
-    args = [PY, os.path.join(ROOT, "pruebas", "cliente_web.py"), path, BASE, str(vueltas)]
+    args = [PY, os.path.join(ROOT, "tests", "cliente_web.py"), path, BASE, str(vueltas)]
     if limit:
         args.append(str(limit))
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

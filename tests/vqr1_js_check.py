@@ -1,6 +1,6 @@
 """Valida los frames generados por la implementación JS contra qrfile.py.
 
-Uso: .venv/bin/python pruebas/vqr1_js_check.py archivo frames.json
+Uso: .venv/bin/python tests/vqr1_js_check.py archivo frames.json
 """
 from __future__ import annotations
 

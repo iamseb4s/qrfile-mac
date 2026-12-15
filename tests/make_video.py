@@ -4,7 +4,7 @@ Simula lo que grabaría el Android apuntando a la pantalla del sender:
 1920x1080, QR centrado, ligero blur y JPEG. Sirve para probar el receiver
 de punta a punta sin teléfono.
 
-Uso: .venv/bin/python pruebas/make_video.py [archivo] [salida.mp4]
+Uso: .venv/bin/python tests/make_video.py [archivo] [salida.mp4]
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def render(frame: bytes, qr_px: int = 900) -> np.ndarray:
 
 def main() -> None:
     src = sys.argv[1] if len(sys.argv) > 1 else None
-    out = sys.argv[2] if len(sys.argv) > 2 else "pruebas/grabacion.mp4"
+    out = sys.argv[2] if len(sys.argv) > 2 else "tests/grabacion.mp4"
     if src:
         with open(src, "rb") as f:
             data = f.read()

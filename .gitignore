@@ -2,6 +2,6 @@
 __pycache__/
 *.pyc
 recibidos/
-pruebas/salida/
-pruebas/*.mp4
+tests/salida/
+tests/*.mp4
 .DS_Store

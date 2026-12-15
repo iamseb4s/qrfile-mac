@@ -1,8 +1,8 @@
 """M0: codec sin cámara. Genera QRs PNG de un archivo y los decodifica de vuelta.
 
 Uso:
-  .venv/bin/python pruebas/m0_roundtrip.py            # archivo sintético
-  .venv/bin/python pruebas/m0_roundtrip.py mi.bin     # archivo real
+  .venv/bin/python tests/m0_roundtrip.py            # archivo sintético
+  .venv/bin/python tests/m0_roundtrip.py mi.bin     # archivo real
 """
 from __future__ import annotations
 

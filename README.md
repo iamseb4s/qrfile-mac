@@ -98,11 +98,11 @@ Cuando completa todos los trozos y el SHA256 coincide, escribe el archivo, muest
 ## Pruebas (sin teléfono)
 
 ```sh
-.venv/bin/python pruebas/m0_roundtrip.py        # codec puro
-.venv/bin/python pruebas/m0_camara_sim.py       # degradación tipo cámara
-.venv/bin/python pruebas/make_video.py          # video sintético
-.venv/bin/python pruebas/mjpeg_server.py /tmp/x # stream MJPEG local
-.venv/bin/python pruebas/cliente_web.py /tmp/x http://127.0.0.1:8765 3  # emula el navegador
+.venv/bin/python tests/m0_roundtrip.py        # codec puro
+.venv/bin/python tests/m0_camara_sim.py       # degradación tipo cámara
+.venv/bin/python tests/make_video.py          # video sintético
+.venv/bin/python tests/mjpeg_server.py /tmp/x # stream MJPEG local
+.venv/bin/python tests/cliente_web.py /tmp/x http://127.0.0.1:8765 3  # emula el navegador
 ```
 
 ## Protocolo

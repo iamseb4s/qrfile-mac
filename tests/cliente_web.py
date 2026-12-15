@@ -3,7 +3,7 @@
 Renderiza los QRs de un archivo como JPEG 1280x720 (con blur leve) y los sube
 a /frame por HTTP, igual que la página del teléfono.
 
-Uso: .venv/bin/python pruebas/cliente_web.py archivo [url] [vueltas]
+Uso: .venv/bin/python tests/cliente_web.py archivo [url] [vueltas]
 """
 from __future__ import annotations
 

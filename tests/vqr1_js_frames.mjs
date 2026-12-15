@@ -1,5 +1,5 @@
 // Genera frames VQR1 con la implementación JS para compararlos con qrfile.py.
-// Uso: node pruebas/vqr1_js_frames.mjs archivo salida.json [chunkSize]
+// Uso: node tests/vqr1_js_frames.mjs archivo salida.json [chunkSize]
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
