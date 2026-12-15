@@ -56,6 +56,28 @@ PAGE = """<!doctype html>
   .phead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .phead b { font-size: 13px; word-break: break-all; }
   #fstat { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #outpath { color: var(--muted); font-size: 11px; word-break: break-all; margin-top: 2px; }
+  .success .spath { color: var(--muted); font-size: 11px; word-break: break-all; max-width: 100%; }
+  #dirPath { color: var(--text); font-size: 12px; word-break: break-all;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .dirpath { display: flex; gap: 8px; align-items: center; }
+  #dirUp { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--line);
+    background: #1d242e; color: var(--text); flex: 0 0 auto; padding: 0; font-size: 15px; }
+  #dirUp:disabled { opacity: .35; }
+  .dirlist { max-height: 46vh; overflow: auto; border: 1px solid var(--line);
+    border-radius: 10px; background: #10141a; }
+  .diritem { display: flex; gap: 9px; align-items: center; padding: 11px 12px;
+    border-bottom: 1px solid #1a2029; color: var(--text); font-size: 13px; cursor: pointer; }
+  .diritem:last-child { border-bottom: 0; }
+  .diritem:hover { background: #182029; }
+  .diritem svg { flex: 0 0 auto; color: var(--muted); }
+  .dirempty { padding: 12px; color: var(--muted); font-size: 12px; }
+  #dirErr { color: #ffb4b4; font-size: 12px; min-height: 16px; }
+  .dir-actions { display: flex; gap: 8px; }
+  #dirCancel { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: #171c24; color: #c9d2df; font: inherit; font-weight: 600; }
+  #dirSave { flex: 1; padding: 10px; border-radius: 10px; border: 0; background: var(--accent);
+    color: #06231a; font: inherit; font-weight: 700; }
   .pactions { display: flex; gap: 8px; }
   .icon-btn { flex: 0 0 auto; width: 34px; height: 34px; padding: 0; border-radius: 50%;
     background: #1d242e; color: var(--text); border: 1px solid var(--line);
@@ -118,6 +140,7 @@ PAGE = """<!doctype html>
     </div>
     <div class="sname" id="sname"></div>
     <div class="stime" id="stime"></div>
+    <div class="spath" id="spath"></div>
     <button id="sreset">Reiniciar</button>
   </div>
 </div>
@@ -135,8 +158,15 @@ PAGE = """<!doctype html>
     <div>
       <b id="fname">Esperando archivo…</b>
       <div id="fstat"></div>
+      <div id="outpath"></div>
     </div>
     <div class="pactions">
+      <button id="dirBtn" class="icon-btn" title="Carpeta destino">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+        </svg>
+      </button>
       <button id="resetBtn" class="icon-btn" title="Reiniciar">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
              stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -172,6 +202,25 @@ PAGE = """<!doctype html>
   </div>
 </div>
 
+<div class="modal" id="dirModal">
+  <div class="sheet" style="gap: 10px">
+    <div class="sheet-head">
+      <strong>Carpeta destino</strong>
+      <button id="dirClose" title="Cerrar" style="margin-left:auto;width:28px;height:28px;padding:0;border-radius:50%;background:#1d242e;color:#aab4c2;border:1px solid var(--line);display:grid;place-items:center;font-size:14px;line-height:1">×</button>
+    </div>
+    <div class="dirpath">
+      <button id="dirUp" title="Subir" disabled>↑</button>
+      <span id="dirPath"></span>
+    </div>
+    <div class="dirlist" id="dirList"></div>
+    <div id="dirErr"></div>
+    <div class="dir-actions">
+      <button id="dirCancel">Cancelar</button>
+      <button id="dirSave">Usar esta carpeta</button>
+    </div>
+  </div>
+</div>
+
 <script src="/zxing-reader.js"></script>
 <script>
 const FPS = 5, CAPTURE = 720;
@@ -184,8 +233,13 @@ const sname = document.getElementById('sname'), stime = document.getElementById(
 const startBtn = document.getElementById('start');
 const framesBtn = document.getElementById('framesBtn'), framesModal = document.getElementById('framesModal');
 const framesGrid = document.getElementById('framesGrid'), framesSummary = document.getElementById('framesSummary');
+const outpathEl = document.getElementById('outpath'), spath = document.getElementById('spath');
+const dirModal = document.getElementById('dirModal');
+const dirList = document.getElementById('dirList'), dirPath = document.getElementById('dirPath');
+const dirUp = document.getElementById('dirUp');
+const dirErr = document.getElementById('dirErr');
 let stream = null, timer = null, zoom = 1;
-let lastTotal = -1, cellCount = 0, lastGot = [], lastSig = '';
+let lastTotal = -1, cellCount = 0, lastGot = [], lastSig = '', currentOut = '';
 
 // wasm local servido por el receptor
 if (typeof ZXingWASM !== 'undefined') {
@@ -375,6 +429,10 @@ async function poll() {
   try {
     const r = await fetch('/status', {cache:'no-store'});
     const s = await r.json();
+    if (s.out) {
+      currentOut = s.out;
+      outpathEl.textContent = `→ ${s.out}`;
+    }
 
     if (s.total > 0) {
       if (s.total !== lastTotal) { buildGrid(s.total); lastTotal = s.total; }
@@ -400,6 +458,7 @@ async function poll() {
       success.classList.add('show');
       sname.textContent = s.done.name;
       stime.textContent = `en ${fmtTime(s.done.elapsed)} · ${fmtSize(s.done.size)}`;
+      spath.textContent = s.done.dest ? `→ ${s.done.dest}` : '';
       if (stream) stop();  // al completar se apaga la cámara
     } else {
       success.classList.remove('show');
@@ -419,6 +478,72 @@ const doReset = async () => {
 };
 document.getElementById('resetBtn').onclick = doReset;
 document.getElementById('sreset').onclick = doReset;
+
+// Carpeta destino
+const FOLDER_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+let browsePath = '';
+
+async function loadBrowse(path) {
+  dirErr.textContent = '';
+  try {
+    const url = '/browse' + (path ? '?path=' + encodeURIComponent(path) : '');
+    const r = await fetch(url, {cache:'no-store'});
+    const res = await r.json();
+    if (!r.ok || res.error) { dirErr.textContent = res.error || 'No se pudo abrir la carpeta.'; return; }
+    browsePath = res.path;
+    dirPath.textContent = browsePath;
+    dirUp.disabled = !res.parent;
+    dirUp.dataset.parent = res.parent || '';
+    dirList.textContent = '';
+    if (!res.dirs.length) {
+      const d = document.createElement('div');
+      d.className = 'dirempty';
+      d.textContent = 'Sin subcarpetas';
+      dirList.appendChild(d);
+    }
+    for (const name of res.dirs) {
+      const row = document.createElement('div');
+      row.className = 'diritem';
+      row.innerHTML = FOLDER_SVG;
+      const span = document.createElement('span');
+      span.textContent = name;
+      row.appendChild(span);
+      row.addEventListener('click', () => {
+        loadBrowse(browsePath.replace(/\/+$/, '') + '/' + name);
+      });
+      dirList.appendChild(row);
+    }
+  } catch (e) {
+    dirErr.textContent = 'Sin conexión con la computadora.';
+  }
+}
+
+const openDir = () => {
+  dirModal.classList.add('show');
+  loadBrowse(currentOut || '');
+};
+const closeDir = () => dirModal.classList.remove('show');
+document.getElementById('dirBtn').onclick = openDir;
+document.getElementById('dirClose').onclick = closeDir;
+document.getElementById('dirCancel').onclick = closeDir;
+dirModal.addEventListener('click', (e) => { if (e.target === dirModal) closeDir(); });
+dirUp.onclick = () => { if (dirUp.dataset.parent) loadBrowse(dirUp.dataset.parent); };
+document.getElementById('dirSave').onclick = async () => {
+  dirErr.textContent = '';
+  try {
+    const r = await fetch('/outdir', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: browsePath }),
+    });
+    const res = await r.json();
+    if (!res.ok) { dirErr.textContent = res.error || 'No se pudo cambiar la carpeta.'; return; }
+    currentOut = res.out || browsePath;
+    outpathEl.textContent = `→ ${currentOut}`;
+    closeDir();
+  } catch (e) {
+    dirErr.textContent = 'Sin conexión con la computadora.';
+  }
+};
 </script>
 </body>
 </html>
@@ -460,8 +585,9 @@ def lan_ip() -> str:
         s.close()
 
 
-def make_server(port: int, slot: Slot, status_fn, reset_fn) -> ThreadingHTTPServer:
+def make_server(port: int, slot: Slot, status_fn, reset_fn, set_out_fn) -> ThreadingHTTPServer:
     import json
+    from urllib.parse import parse_qs, urlparse
 
     page = PAGE.encode("utf-8")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -506,6 +632,26 @@ def make_server(port: int, slot: Slot, status_fn, reset_fn) -> ThreadingHTTPServ
             elif self.path == "/status":
                 body = json.dumps(status_fn()).encode("utf-8")
                 self._send(200, body, "application/json")
+            elif self.path.startswith("/browse"):
+                qs = parse_qs(urlparse(self.path).query)
+                raw = (qs.get("path") or [""])[0]
+                base = os.path.abspath(os.path.expanduser(raw)) if raw else (
+                    status_fn().get("out") or os.getcwd()
+                )
+                if not os.path.isdir(base):
+                    base = os.path.dirname(base) or "/"
+                try:
+                    dirs = sorted(
+                        (d for d in os.listdir(base)
+                         if os.path.isdir(os.path.join(base, d)) and not d.startswith(".")),
+                        key=str.lower,
+                    )
+                    parent = os.path.dirname(base) if base != "/" else None
+                    payload = json.dumps({"path": base, "parent": parent, "dirs": dirs}).encode("utf-8")
+                    self._send(200, payload, "application/json")
+                except OSError as exc:
+                    err = json.dumps({"error": str(exc)}).encode("utf-8")
+                    self._send(400, err, "application/json")
             elif self.path == "/health":
                 self._send(200, b"ok", "text/plain")
             else:
@@ -527,6 +673,22 @@ def make_server(port: int, slot: Slot, status_fn, reset_fn) -> ThreadingHTTPServ
                 except Exception:
                     pass
                 self._send(204, b"", "text/plain")
+                return
+            if self.path == "/outdir":
+                body = self._body(4096)
+                if body is None:
+                    self._send(413, b"invalid body", "text/plain")
+                    return
+                try:
+                    data = json.loads(body.decode("utf-8"))
+                    path = str(data.get("path", ""))
+                except Exception:
+                    self._send(400, b'{"ok":false,"error":"JSON invalido"}', "application/json")
+                    return
+                err = set_out_fn(path)
+                out = status_fn().get("out", "")
+                res = json.dumps({"ok": err == "", "error": err, "out": out}).encode("utf-8")
+                self._send(200 if err == "" else 400, res, "application/json")
                 return
             if self.path == "/payload":
                 body = self._body(8192)

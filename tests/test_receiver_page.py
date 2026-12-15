@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 import qrcode
@@ -51,6 +52,7 @@ def client(path: str, vueltas: int, limit: int = 0) -> None:
 
 def main() -> None:
     out = tempfile.mkdtemp(prefix="qrfile_page_")
+    dest_dir = tempfile.mkdtemp(prefix="qrfile_out_")
     with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as tmp:
         tmp.write(os.urandom(20_000))
         payload = tmp.name
@@ -113,6 +115,54 @@ def main() -> None:
             assert st["total"] == m0.total and st["got"] == 1, f"/payload no cargó el frame: {st}"
             urllib.request.urlopen(urllib.request.Request(BASE + "/reset", data=b"", method="POST")).read()
             page.wait_for_function("document.querySelectorAll('.cell').length === 0", timeout=5000)
+            # Carpeta destino: visible en la UI, editable por /outdir, valida errores
+            with urllib.request.urlopen(BASE + "/status") as r:
+                assert json.loads(r.read())["out"] == out
+            req = urllib.request.Request(
+                BASE + "/outdir", data=json.dumps({"path": dest_dir}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST",
+            )
+            res = json.loads(urllib.request.urlopen(req).read())
+            assert res["ok"] and res["out"] == dest_dir, f"no cambió la carpeta: {res}"
+            page.wait_for_function(
+                "(p) => document.getElementById('outpath').innerText.includes(p)", arg=dest_dir, timeout=3000
+            )
+            bad = urllib.request.Request(
+                BASE + "/outdir", data=json.dumps({"path": payload}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST",
+            )
+            try:
+                urllib.request.urlopen(bad)
+                raise AssertionError("una ruta a un archivo debía fallar")
+            except urllib.error.HTTPError as he:
+                assert he.code == 400
+                assert not json.loads(he.read())["ok"]
+
+            # Navegador de carpetas: abre en la carpeta actual, sube y vuelve a entrar
+            page.click("#dirBtn")
+            page.wait_for_selector("#dirModal.show", timeout=3000)
+            page.wait_for_function(
+                "(p) => document.getElementById('dirPath').innerText === p", arg=dest_dir, timeout=3000
+            )
+            assert page.locator(".diritem").count() >= 0
+            page.click("#dirUp")
+            page.wait_for_function(
+                "(p) => document.getElementById('dirPath').innerText !== p", arg=dest_dir, timeout=3000
+            )
+            base = os.path.basename(dest_dir)
+            page.locator(".diritem").filter(has_text=base).first.click()
+            page.wait_for_function(
+                "(p) => document.getElementById('dirPath').innerText === p", arg=dest_dir, timeout=3000
+            )
+            # Usar esta carpeta guarda la selección y cierra
+            with urllib.request.urlopen(BASE + "/browse") as r:
+                br = json.loads(r.read())
+            assert br["path"] == dest_dir and isinstance(br["dirs"], list)
+            page.click("#dirSave")
+            page.wait_for_selector("#dirModal", state="hidden")
+            with urllib.request.urlopen(BASE + "/status") as r:
+                assert json.loads(r.read())["out"] == dest_dir
+
             # Sube solo los primeros 9 de 20 frames: la barra debe dividirse
             client(payload, vueltas=1, limit=9)
             page.wait_for_function(
@@ -164,6 +214,10 @@ def main() -> None:
             with urllib.request.urlopen(BASE + "/status") as r:
                 st = json.loads(r.read())
             assert st["done"] and st["done"]["elapsed"] > 0, f"done sin elapsed: {st['done']}"
+            saved = os.path.join(dest_dir, os.path.basename(payload))
+            assert os.path.isfile(saved), f"no se guardó en la carpeta nueva: {saved}"
+            assert st["done"]["dest"] == saved, f"dest inesperado: {st['done']}"
+            assert dest_dir in page.inner_text("#spath"), f"overlay sin ruta: {page.inner_text('#spath')}"
             # Check verde circular y botón Reiniciar dentro del overlay
             assert page.locator("#success .check").is_visible()
             assert page.inner_text("#sreset") == "Reiniciar"

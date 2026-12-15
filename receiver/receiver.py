@@ -130,7 +130,7 @@ class Session:
         )
         sys.stdout.flush()
 
-    def finish(self, out_dir: str) -> None:
+    def finish(self, out_dir: str) -> str:
         if self.meta is None:
             raise SystemExit("\nno se detectó ningún frame VQR1")
         self.report(force=True)
@@ -147,6 +147,7 @@ class Session:
         with open(dest, "wb") as f:
             f.write(data)
         print(f"\nOK · {dest} · {len(data)} B · SHA256 válido")
+        return dest
 
 
 def run_video(source: str, session: Session) -> None:
@@ -180,7 +181,7 @@ def run_serve(port: int, out_dir: str) -> None:
     """
     from webcam import Slot, lan_ip, make_server
 
-    box: dict = {"done": [], "last": None}
+    box: dict = {"done": [], "last": None, "out": os.path.abspath(os.path.expanduser(out_dir))}
     box["s"] = Session()
     slot = Slot()
 
@@ -189,6 +190,25 @@ def run_serve(port: int, out_dir: str) -> None:
         box["last"] = None
         box["s"] = Session()
         slot.clear()
+
+    def set_outdir(path: str) -> str:
+        """Cambia la carpeta destino. Devuelve '' si ok o el mensaje de error."""
+        p = (path or "").strip()
+        if p:
+            p = os.path.abspath(os.path.expanduser(os.path.expandvars(p)))
+            try:
+                os.makedirs(p, exist_ok=True)
+            except OSError as exc:
+                return f"No se pudo crear la carpeta: {exc.strerror or exc}"
+            if not os.path.isdir(p):
+                return "Esa ruta no es una carpeta."
+            if not os.access(p, os.W_OK):
+                return "Sin permiso de escritura en esa carpeta."
+        if not p:
+            return "Ruta vacía."
+        box["out"] = p
+        print(f"\ncarpeta destino: {p}")
+        return ""
 
     def status() -> dict:
         s = box["s"]
@@ -208,11 +228,13 @@ def run_serve(port: int, out_dir: str) -> None:
             "last_at": s.last_at,
             "same_again": s.same_again,
             "done": box["last"],
+            "out": box["out"],
         }
 
-    server = make_server(port, slot, status, reset)
+    server = make_server(port, slot, status, reset, set_outdir)
     ip = lan_ip()
     print(f"webcam: abre en el Android  http://{ip}:{port}")
+    print(f"carpeta destino: {box['out']}")
     print("si Chrome bloquea la cámara, activa una vez la flag para esta origin:")
     print(f"  chrome://flags/#unsafely-treat-insecure-origin-as-secure → http://{ip}:{port}")
     print("se queda escuchando: al completar un archivo reinicia. Ctrl+C para terminar.\n")
@@ -236,11 +258,12 @@ def run_serve(port: int, out_dir: str) -> None:
                 s.feed(frame)
             s.report()
             if s.complete:
-                s.finish(out_dir)
+                dest = s.finish(box["out"])
                 name, size = s.meta.name, s.meta.total_size
                 elapsed = time.time() - (s.started_at or time.time())
                 box["done"].append(s.meta.sha256)
-                box["last"] = {"name": name, "size": size, "elapsed": round(elapsed, 1)}
+                box["last"] = {"name": name, "size": size,
+                               "elapsed": round(elapsed, 1), "dest": dest}
                 time.sleep(0.5)
                 slot.clear()
                 box["s"] = Session(ignore=set(box["done"]))

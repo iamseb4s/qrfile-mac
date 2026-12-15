@@ -72,6 +72,11 @@ Pantalla completa con los QR en bucle. `Espacio` pausa, `Esc` sale, flechas camb
 
 Imprime la URL, por ejemplo `http://192.168.1.101:8765`.
 
+Los archivos se guardan por defecto en `recibidos/` (relativo a donde lanzas el receptor;
+`--out` cambia la carpeta inicial). La página muestra la carpeta destino en el panel
+(`→ /ruta`) y el icono de carpeta permite cambiarla en caliente; si la carpeta no existe
+se crea.
+
 ### 3. Android
 
 Chrome exige *origen seguro* para abrir la cámara. Una vez:
@@ -81,12 +86,16 @@ Chrome exige *origen seguro* para abrir la cámara. Una vez:
 3. Relanza Chrome y abre esa URL.
 4. **Iniciar cámara** y apunta al QR de la pantalla del sender.
 
-La página sube ~5 fps al receptor y muestra una **barra dividida en frames**: cada cuadro
-es un frame, verde si ya llegó. Debajo lista los que faltan (`faltan 2: 500, 501`), así
-puedes repetir solo esos desde el campo **Frames** del sender.
+El teléfono decodifica cada QR con **zxing-wasm** y envía solo el texto del frame a
+`/payload`; el receptor valida CRC/base64 y acumula. La página muestra una **barra
+dividida en frames** (un cuadro por frame, verde si llegó) y el icono de cuadrícula abre
+un modal en solo lectura (verde recibido, rojo faltante). El contorno sobre la cámara se
+dibuja al instante en el propio teléfono.
 
-Cuando completa todos los trozos y el SHA256 coincide, escribe el archivo, muestra
-`Recibido` y deja de aceptar ese mismo archivo hasta que pulses **Recibir otro**.
+Al completar todos los trozos y validar el SHA256 escribe el archivo, apaga la cámara y
+muestra un overlay con check verde, nombre, tiempo, ruta final y **Reiniciar** (que
+vuelve a encender la cámara). El icono `↺` del panel hace lo mismo. El archivo entregado
+se ignora hasta reiniciar.
 
 ### Alternativa: fuente de video
 
