@@ -9,7 +9,7 @@ Sin límite de tamaño por diseño (solo cambia el tiempo). Sin red entre sender
 |-----------------|------------|
 | MAGIC           | `VQR1`     |
 | VERSION         | `1`        |
-| CHUNK_SIZE      | `1024` B   |
+| CHUNK_SIZE      | 256-1024 B (elegible en el sender; receptor usa `payload_len`) |
 | CRC             | CRC32 por frame (`zlib.crc32`) |
 | Integridad final| SHA256 del archivo completo |
 | Nivel QR        | L (máx capacidad), byte mode |
@@ -38,7 +38,9 @@ Overhead = 63 B + name_len ≈ 64-90 B.
 ## Flujo
 
 1. Sender calcula SHA256 y trocea; hace bucle `index 0..total-1`, con pausa configurable.
-2. Receiver decodifica cada QR visible, descarta duplicados (misma `index` ya válida), valida CRC.
+   Puede emitir solo un subconjunto de frames (repetición manual de los que falten).
+2. Receiver identifica el archivo por `(sha256, total)`: si cambia el total (otra densidad)
+   o el sha, reinicia la sesión. Descarta duplicados y valida CRC.
 3. Al tener `total` trozos válidos: verifica SHA256, reensambla en orden y escribe el archivo.
 4. Si falta algo, sigue capturando: los frames se repiten infinitamente hasta completar.
 

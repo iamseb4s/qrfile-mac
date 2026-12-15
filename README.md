@@ -12,7 +12,9 @@ Sin límite de tamaño: solo cambia el tiempo de transferencia.
 
 ## Requisitos
 
-**Mac (receptor)**
+**Receptor (macOS o Windows)**
+
+macOS:
 
 ```sh
 brew install zbar
@@ -20,17 +22,40 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-receiver.txt
 ```
 
-**Windows (sender)**
+Windows:
 
 ```bat
-python -m pip install -r requirements-sender.txt
+python -m venv .venv
+.venv\Scripts\pip install -r requirements-receiver.txt
 ```
 
-Copia la carpeta completa del repo al Windows (incluye `qrfile.py` y `sender/`).
+En Windows `pyzbar` trae la DLL de zbar en el wheel: no hace falta instalar zbar aparte.
+Si falla, instala el runtime de Visual C++ y verifica con
+`python -c "from pyzbar.pyzbar import decode; print('ok')"`.
+
+**Sender (cualquier sistema con navegador)**
+
+`sender/sender.html` no necesita Python ni instalación.
 
 ## Uso
 
-### 1. Sender (Windows)
+### 1. Sender (cualquier sistema, sin instalar nada)
+
+Abre **`sender/sender.html`** en cualquier navegador. Es un único archivo autocontenido
+(generador de QR incluido) que funciona también desde `file://`, sin servidor ni Python.
+
+1. Selecciona el archivo (o arrástralo).
+2. Ajusta velocidad (1-15 fps), **densidad** del QR (Baja 256 B / Media 512 B / Alta 1024 B
+   por frame) y, si quieres repetir solo algunos frames, escríbelos en **Frames**
+   (p. ej. `500, 501, 700-710`; vacío = todos).
+3. **Empezar a enviar**: el QR aparece en la tarjeta y se repite en bucle.
+   `Espacio` pausa, `Esc` detiene, `F` alterna pantalla completa.
+
+Cambiar de densidad reinicia la recepción en la Mac (es otra segmentación).
+
+Para desarrollo del HTML: edita `sender/web/` y ejecuta `python3 sender/build.py`.
+
+Alternativa en Python (Windows):
 
 ```bat
 python sender\sender.py C:\ruta\archivo.txt
@@ -38,13 +63,6 @@ python sender\sender.py C:\ruta\archivo.txt
 
 Pantalla completa con los QR en bucle. `Espacio` pausa, `Esc` sale, flechas cambian fps.
 `--windowed` lo muestra en una ventana fija (útil para pruebas en un solo equipo).
-
-Alternativa sin ventana: `sender_html.py` genera una página HTML autocontenida con los QR
-embebidos, que cualquier navegador cicla sola:
-
-```sh
-python sender/sender_html.py archivo.bin /tmp/sender.html && open /tmp/sender.html
-```
 
 ### 2. Receptor en la Mac (cámara del teléfono)
 
@@ -63,9 +81,12 @@ Chrome exige *origen seguro* para abrir la cámara. Una vez:
 3. Relanza Chrome y abre esa URL.
 4. **Iniciar cámara** y apunta al QR de la pantalla del sender.
 
-La página sube ~5 fps al receptor y muestra una **barra de progreso** con nombre del
-archivo, trozos recibidos y tamaño. Cuando el receptor completa todos los trozos y el
-SHA256 coincide, escribe el archivo en `recibidos/` y termina.
+La página sube ~5 fps al receptor y muestra una **barra dividida en frames**: cada cuadro
+es un frame, verde si ya llegó. Debajo lista los que faltan (`faltan 2: 500, 501`), así
+puedes repetir solo esos desde el campo **Frames** del sender.
+
+Cuando completa todos los trozos y el SHA256 coincide, escribe el archivo, muestra
+`Recibido` y deja de aceptar ese mismo archivo hasta que pulses **Recibir otro**.
 
 ### Alternativa: fuente de video
 
