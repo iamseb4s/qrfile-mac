@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>vqr1 sender</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1115;
+        --panel: #161a21;
+        --line: #262d38;
+        --text: #e6e9ef;
+        --muted: #8b95a6;
+        --accent: #3ddc97;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        padding: 24px;
+      }
+      body.running {
+        place-items: start center;
+      }
+      .app {
+        width: min(760px, 100%);
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        text-transform: uppercase;
+        margin: 0 0 14px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 20px;
+      }
+      .drop {
+        position: relative;
+        width: 100%;
+        height: 170px;
+        border: 1.5px dashed var(--line);
+        border-radius: 12px;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+        cursor: pointer;
+      }
+      .drop.hot {
+        border-color: var(--accent);
+        background: #14211b;
+      }
+      .drop-empty {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        padding: 24px;
+      }
+      .drop-empty strong {
+        display: block;
+        font-size: 16px;
+        margin-bottom: 4px;
+      }
+      .drop-empty span {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      input[type="file"] {
+        display: none;
+      }
+
+      .file {
+        display: none;
+        position: absolute;
+        inset: 0;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 0 56px;
+        font-variant-numeric: tabular-nums;
+      }
+      .drop.hasfile .drop-empty {
+        display: none;
+      }
+      .drop.hasfile .file {
+        display: flex;
+      }
+      .file .name {
+        text-align: center;
+        font-weight: 600;
+        word-break: break-all;
+      }
+      .file .meta {
+        text-align: center;
+        color: var(--muted);
+        font-size: 11px;
+        word-break: break-all;
+        overflow-wrap: anywhere;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      #clear {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border-radius: 50%;
+        background: #1d242e;
+        color: #aab4c2;
+        border: 1px solid var(--line);
+        display: grid;
+        place-items: center;
+        font-size: 15px;
+        line-height: 1;
+      }
+      #clear:hover {
+        color: var(--text);
+        border-color: #3a4553;
+      }
+
+      .row {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 16px;
+        flex-wrap: nowrap;
+      }
+      .row label {
+        color: var(--muted);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      input[type="range"] {
+        flex: 1;
+        min-width: 90px;
+        accent-color: var(--accent);
+      }
+      .fps {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        text-align: right;
+      }
+      select {
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: #1d242e;
+        color: var(--text);
+        border: 1px solid var(--line);
+        font: inherit;
+        font-size: 13px;
+      }
+      .ghost {
+        padding: 7px 12px;
+        border-radius: 9px;
+        background: #1d242e;
+        color: var(--text);
+        border: 1px solid var(--line);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .ghost:hover {
+        border-color: #3a4553;
+      }
+      .icon-btn {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border-radius: 50%;
+        background: #1d242e;
+        color: var(--text);
+        border: 1px solid var(--line);
+        display: grid;
+        place-items: center;
+      }
+      .icon-btn:hover {
+        border-color: #3a4553;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 18px;
+      }
+      button {
+        padding: 12px 16px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      #start {
+        flex: 1;
+        background: var(--accent);
+        color: #06231a;
+      }
+      .app.running .drop {
+        display: none;
+      }
+
+      .live {
+        display: none;
+        margin: 0 0 18px;
+        background: #000;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        padding: 14px;
+      }
+      .app.running .live {
+        display: block;
+      }
+      .live .frame {
+        display: grid;
+        place-items: center;
+      }
+      #qr {
+        display: block;
+        width: min(100%, 62vh);
+        aspect-ratio: 1 / 1;
+        height: auto;
+        image-rendering: pixelated;
+        background: #fff;
+      }
+      #live.fs {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0;
+        border: 0;
+        padding: 14px 14px 10px;
+        background: #000;
+      }
+      #live.fs #qr {
+        width: min(94vw, calc(100vh - 96px));
+      }
+      #live.fs .livebar {
+        width: 100%;
+      }
+      .livebar {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        text-align: center;
+        align-items: center;
+        gap: 2px;
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        min-height: 20px;
+      }
+      .livebar > span {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .under {
+        margin-top: 10px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .livebar b {
+        color: var(--text);
+      }
+      .livebar #fullscreen {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border-radius: 9px;
+        background: #1d242e;
+        color: #aab4c2;
+        border: 1px solid var(--line);
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .livebar #fullscreen:hover {
+        color: var(--text);
+        border-color: #3a4553;
+      }
+
+      .modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        background: #000a;
+        place-items: center;
+        padding: 20px;
+      }
+      .modal.show {
+        display: grid;
+      }
+      .sheet {
+        width: min(680px, 100%);
+        max-height: 82vh;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .sheet-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+      .sheet-head strong {
+        font-size: 15px;
+      }
+      .sheet-head span {
+        color: var(--muted);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .sheet-head #framesClose {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 50%;
+        background: #1d242e;
+        color: #aab4c2;
+        border: 1px solid var(--line);
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .sheet-head #framesClose:hover {
+        color: var(--text);
+        border-color: #3a4553;
+      }
+      .sheet-bar {
+        display: flex;
+        gap: 8px;
+      }
+      .sheet-bar button {
+        flex: 1;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: #1d242e;
+        color: var(--text);
+        border: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .fbtn {
+        padding: 6px 0;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 600;
+        background: #1f7a55;
+        color: #c8ffe4;
+        border: 1px solid #2f9b6d;
+      }
+      .fbtn.off {
+        background: #5a2a2f;
+        color: #ffb4b4;
+        border-color: #8a3f47;
+      }
+      .frames-grid {
+        display: grid;
+        gap: 6px;
+        overflow: auto;
+        padding-right: 4px;
+        grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app" id="app">
+      <h1>vqr1 · sender</h1>
+      <div class="card">
+        <div class="live" id="live">
+          <div class="livebar">
+            <span><b id="hudName"></b></span>
+            <button id="fullscreen" title="Pantalla completa">⛶</button>
+          </div>
+          <div class="frame"><canvas id="qr"></canvas></div>
+          <div class="under" id="hudFrame"></div>
+        </div>
+
+        <div class="drop" id="drop">
+          <input type="file" id="file" />
+          <div class="drop-empty" id="dropEmpty">
+            <strong>Selecciona un archivo</strong>
+            <span>o arrástralo aquí.</span>
+          </div>
+          <div class="file" id="fileInfo">
+            <button id="clear" title="Quitar archivo">×</button>
+            <span class="name" id="fileName"></span>
+            <span class="meta" id="fileMeta"></span>
+          </div>
+        </div>
+
+        <div class="row">
+          <label for="fps">Velocidad</label>
+          <input type="range" id="fps" min="1" max="15" step="1" value="5" />
+          <span class="fps" id="fpsLabel">5 fps</span>
+          <label for="density">Densidad</label>
+          <select id="density">
+            <option value="256">Baja</option>
+            <option value="512">Media</option>
+            <option value="1024" selected>Alta</option>
+          </select>
+          <button id="framesBtn" class="icon-btn" title="Frames">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <rect x="1" y="1" width="4" height="4" rx="1" />
+              <rect x="6" y="1" width="4" height="4" rx="1" />
+              <rect x="11" y="1" width="4" height="4" rx="1" />
+              <rect x="1" y="6" width="4" height="4" rx="1" />
+              <rect x="6" y="6" width="4" height="4" rx="1" />
+              <rect x="11" y="6" width="4" height="4" rx="1" />
+              <rect x="1" y="11" width="4" height="4" rx="1" />
+              <rect x="6" y="11" width="4" height="4" rx="1" />
+              <rect x="11" y="11" width="4" height="4" rx="1" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="actions">
+          <button id="start" disabled>Empezar a enviar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="framesModal">
+      <div class="sheet">
+        <div class="sheet-head">
+          <strong>Frames</strong><span id="framesSummary"></span>
+          <button id="framesClose" title="Cerrar">×</button>
+        </div>
+        <div class="sheet-bar">
+          <button id="framesAll">Seleccionar todos</button>
+          <button id="framesNone">Deseleccionar todos</button>
+        </div>
+        <div class="frames-grid" id="framesGrid"></div>
+      </div>
+    </div>
+
+    <script>
+      /*{{QRLIB}}*/
+    </script>
+    <script>
+      /*{{VQR1}}*/
+    </script>
+    <script>
+      /*{{APP}}*/
+    </script>
+  </body>
+</html>
